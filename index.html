@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Таксист · Смены</title>
+<style>
+  :root{
+    --bg:#0f172a; --card:#1e293b; --line:#334155;
+    --accent:#22d3ee; --accent2:#f59e0b;
+    --green:#34d399; --red:#f87171; --text:#e2e8f0; --muted:#94a3b8;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; padding:0; height:100%}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+       background:var(--bg); color:var(--text); font-size:16px; line-height:1.45}
+  .wrap{max-width:480px; margin:0 auto; padding:12px 14px 32px; height:100%; overflow-y:auto}
+  header{display:flex; align-items:center; justify-content:space-between; padding:14px 0 10px}
+  h1{font-size:20px; margin:0; font-weight:700}
+  .btn{border:none; border-radius:14px; padding:13px 16px; font-size:16px; font-weight:600;
+       cursor:pointer; width:100%; margin:6px 0; color:#0f172a; background:var(--accent); transition:.15s}
+  .btn:active{transform:scale(.98)}
+  .btn.gray{background:var(--line); color:var(--text)}
+  .btn.amber{background:var(--accent2)}
+  .btn.red{background:var(--red); color:#fff}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; margin:10px 0}
+  .label{font-size:13px; color:var(--muted); margin:10px 0 4px; font-weight:600}
+  input, select{width:100%; background:var(--bg); border:1px solid var(--line); color:var(--text);
+       border-radius:12px; padding:12px; font-size:16px; margin-bottom:8px}
+  input[type=number]{-moz-appearance:textfield} input::-webkit-outer-spin-button,
+  input::-webkit-inner-spin-button{-webkit-appearance:none; margin:0}
+  .row{display:flex; gap:10px} .row .f{flex:1}
+  .stat{display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px solid var(--line); font-size:15px}
+  .stat b{font-weight:700; color:var(--accent)}
+  .stat.final{border-bottom:none; font-size:17px; margin-top:6px}
+  .tabs{display:flex; gap:6px; margin:12px 0}
+  .tab{flex:1; padding:10px; border-radius:12px; background:var(--card); border:1px solid var(--line);
+       color:var(--muted); font-weight:700; font-size:14px; text-align:center; cursor:pointer}
+  .tab.on{background:var(--accent); color:#0f172a; border-color:var(--accent)}
+  .order{border:1px solid var(--line); border-radius:14px; padding:12px; margin:8px 0; background:var(--card)}
+  .order .head{display:flex; justify-content:space-between; font-weight:700; font-size:15px}
+  .order .sub{color:var(--muted); font-size:13px; margin-top:4px}
+  .tag{font-size:12px; padding:2px 8px; border-radius:20px; background:var(--line); color:var(--muted)}
+  .tag.on{background:var(--green); color:#0f172a}
+  .sum{font-size:22px; font-weight:800; text-align:center; margin:6px 0}
+  .hint{font-size:13px; color:var(--muted); margin:8px 0; text-align:center}
+  .small{font-size:12px; color:var(--muted)}
+  .center{text-align:center}
+  .bar{height:4px; background:var(--line); border-radius:2px; margin:10px 0; overflow:hidden}
+  .bar i{display:block; height:100%; background:var(--accent); border-radius:2px}
+  .flex{display:flex; gap:8px} .flex>*{flex:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🚖 Таксист</h1>
+    <span id="dateNow" class="small"></span>
+  </header>
+
+  <!-- Состояние: нет активной смены -->
+  <div id="view_off">
+    <div class="card">
+      <div class="label">Машина</div>
+      <input id="carName" value="Поло" placeholder="Поло">
+      <div class="label">Доля работодателя (%) — от остатка после топлива и запчастей</div>
+      <input id="employerPct" type="number" value="50" min="0" max="100">
+      <div class="hint">50% = пополам, как в твоём примере. Запчасти всегда уходят работодателю целиком.</div>
+      <button class="btn" onclick="startShift()">Начать смену</button>
+    </div>
+    <div class="hint">История и настройки сохраняются в браузере — при выходе ничего не пропадает.</div>
+  </div>
+
+  <!-- Состояние: идёт смена -->
+  <div id="view_on" style="display:none">
+    <div class="tabs">
+      <div class="tab on" id="tab_orders" onclick="showTab('orders')">Заказы</div>
+      <div class="tab" id="tab_stats" onclick="showTab('stats')">Итог</div>
+      <div class="tab" id="tab_shift" onclick="showTab('shift')">Смена</div>
+    </div>
+
+    <div id="panel_orders">
+      <div class="card">
+        <div class="label">Новый заказ</div>
+        <input id="orderFrom" placeholder="Откуда">
+        <input id="orderTo" placeholder="Куда">
+        <div class="row">
+          <div class="f"><input id="orderFare" type="number" placeholder="Оплата, ₽"></div>
+          <div class="f"><input id="orderTip" type="number" placeholder="Чай, ₽"></div>
+        </div>
+        <button class="btn amber" onclick="addOrder()">Взять заказ</button>
+      </div>
+      <div id="ordersList"></div>
+    </div>
+
+    <div id="panel_stats" style="display:none">
+      <div class="card">
+        <div class="stat"><span>Пробег за смену, км</span><b id="s_km">0</b></div>
+        <div class="stat"><span>Выручка (оплата), ₽</span><b id="s_rev">0</b></div>
+        <div class="stat"><span>Чаевые, ₽</span><b id="s_tip">0</b></div>
+        <div class="stat"><span>Газ, ₽</span><b id="s_gas">0</b></div>
+        <div class="stat"><span>Бензин, ₽</span><b id="s_petrol">0</b></div>
+        <div class="stat"><span>Запчасти, ₽</span><b id="s_parts">0</b></div>
+        <div class="stat"><span>Остаток после топлива, ₽</span><b id="s_afterFuel">0</b></div>
+        <div class="stat final"><span>Себе, ₽</span><b id="s_me">0</b></div>
+        <div class="stat final"><span>Работодателю, ₽</span><b id="s_emp">0</b></div>
+        <div class="bar"><i id="barFill"></i></div>
+        <div class="hint">Доля на диаграмме — твоя часть от остатка (после запчастей).</div>
+      </div>
+      <div class="card">
+        <div class="label">Быстрый ввод расходов</div>
+        <input id="quickKm" type="number" placeholder="Пробег, км">
+        <div class="row">
+          <div class="f"><input id="quickGas" type="number" placeholder="Газ, ₽"></div>
+          <div class="f"><input id="quickPetrol" type="number" placeholder="Бензин, ₽"></div>
+        </div>
+        <input id="quickParts" type="number" placeholder="Запчасти, ₽">
+        <button class="btn gray" onclick="applyQuick()">Записать в смену</button>
+      </div>
+    </div>
+
+    <div id="panel_shift" style="display:none">
+      <div class="card">
+        <div class="label">Время на смене</div>
+        <div class="sum" id="shiftTimer">00:00:00</div>
+        <div class="label">Текущий заказ (если есть)</div>
+        <div id="currentOrderBox" class="center small">Нет активного заказа</div>
+        <button class="btn red" onclick="endShift()">Закончить смену</button>
+        <button class="btn gray" onclick="finishCurrentOrder()">Закрыть текущий заказ</button>
+      </div>
+      <div class="hint">Закрыть заказ можно и кнопкой на карточке заказа — время остановится.</div>
+    </div>
+  </div>
+
+  <!-- История смен -->
+  <div id="historyBox"></div>
+</div>
+
+<script>
+// ============ Хранилище ============
+const DB_KEY = 'taxi_shifts_v1';
+const SETTINGS_KEY = 'taxi_settings_v1';
+
+function loadSettings(){
+  try{ return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; }
+  catch(e){ return {}; }
+}
+function saveSettings(s){
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+}
+function loadAll(){
+  try{ return JSON.parse(localStorage.getItem(DB_KEY)) || { shifts:[], active:null }; }
+  catch(e){ return { shifts:[], active:null }; }
+}
+function saveAll(d){
+  localStorage.setItem(DB_KEY, JSON.stringify(d));
+}
+
+// ============ Состояние ============
+let data = loadAll();
+
+// ============ Форматирование ============
+function fmt(n){ return (Math.round(n*100)/100).toLocaleString('ru-RU'); }
+function pad(n){ return String(n).padStart(2,'0'); }
+function mmss(secs){
+  const h=Math.floor(secs/3600), m=Math.floor((secs%3600)/60), s=secs%60;
+  return pad(h)+':'+pad(m)+':'+pad(s);
+}
+
+// ============ Заголовок с датой ============
+function setDateTitle(){
+  const now = new Date();
+  document.getElementById('dateNow').textContent =
+    now.toLocaleDateString('ru-RU', {weekday:'short', day:'numeric', month:'short'});
+}
+
+// ============ Активная смена ============
+function activeShift(){
+  return data.active || null;
+}
+
+function startShift(){
+  const car = document.getElementById('carName').value.trim() || 'Машина';
+  const pct = parseFloat(document.getElementById('employerPct').value) || 50;
+  saveSettings({ car, employerPct: pct });
+
+  data = loadAll();
+  if(data.active){ alert('Смена уже идёт.'); return; }
+  data.active = {
+    id: Date.now(),
+    start: Date.now(),
+    car: car,
+    employerPct: pct,
+    km: 0, gas: 0, petrol: 0, parts: 0,
+    orders: [],
+    currentOrderId: null
+  };
+  saveAll(data);
+  render();
+}
+
+function endShift(){
+  data = loadAll();
+  if(!data.active){ return; }
+  const s = data.active;
+  s.end = Date.now();
+  // финальный расчёт
+  const afterFuel = s.revenue - s.gas - s.petrol;
+  const afterParts = afterFuel - s.parts;
+  const me = afterParts * (1 - s.employerPct/100);
+  const emp = afterParts * (s.employerPct/100) + s.parts;
+  s.final = { afterFuel, afterParts, me, emp };
+  data.shifts.unshift(s);
+  data.active = null;
+  saveAll(data);
+  render();
+}
+
+// ============ Заказы ============
+function addOrder(){
+  data = loadAll();
+  const a = data.active;
+  if(!a){ alert('Сначала начни смену.'); return; }
+  const fare = parseFloat(document.getElementById('orderFare').value) || 0;
+  const tip  = parseFloat(document.getElementById('orderTip').value) || 0;
+  const from = document.getElementById('orderFrom').value.trim();
+  const to   = document.getElementById('orderTo').value.trim();
+  if(!from && !to && fare===0){ alert('Укажи хотя бы оплату или адрес.'); return; }
+
+  const order = {
+    id: Date.now(),
+    from: from || '—',
+    to: to || '—',
+    fare: fare,
+    tip: tip,
+    takenAt: Date.now(),
+    finishedAt: null,
+    elapsed: 0
+  };
+  a.orders.push(order);
+  a.currentOrderId = order.id;
+  if(a.revenue === undefined) a.revenue = 0;
+  a.revenue += fare;
+  saveAll(data);
+  document.getElementById('orderFrom').value='';
+  document.getElementById('orderTo').value='';
+  document.getElementById('orderFare').value='';
+  document.getElementById('orderTip').value='';
+  render();
+}
+
+function finishCurrentOrder(){
+  data = loadAll();
+  const a = data.active; if(!a) return;
+  if(a.currentOrderId){
+    const o = a.orders.find(x=>x.id===a.currentOrderId);
+    if(o && o.finishedAt===null){
+      o.finishedAt = Date.now();
+      o.elapsed = Math.max(0, Math.floor((o.finishedAt - o.takenAt)/1000));
+    }
+    a.currentOrderId = a.orders.find(x=>x.finishedAt===null)?.id || null;
+  }
+  saveAll(data);
+  render();
+}
+
+function finishOrder(id){
+  data = loadAll();
+  const a = data.active; if(!a) return;
+  const o = a.orders.find(x=>x.id===id);
+  if(o && o.finishedAt===null){
+    o.finishedAt = Date.now();
+    o.elapsed = Math.max(0, Math.floor((o.finishedAt - o.takenAt)/1000));
+  }
+  a.currentOrderId = a.orders.find(x=>x.finishedAt===null)?.id || null;
+  saveAll(data);
+  render();
+}
+
+// ============ Быстрые расходы ============
+function applyQuick(){
+  data = loadAll();
+  const a = data.active; if(!a){ alert('Сначала начни смену.'); return; }
+  const km  = parseFloat(document.getElementById('quickKm').value)||0;
+  const gas = parseFloat(document.getElementById('quickGas').value)||0;
+  const pet = parseFloat(document.getElementById('quickPetrol').value)||0;
+  const parts = parseFloat(document.getElementById('quickParts').value)||0;
+  a.km += km; a.gas += gas; a.petrol += pet; a.parts += parts;
+  saveAll(data);
+  document.getElementById('quickKm').value='';
+  document.getElementById('quickGas').value='';
+  document.getElementById('quickPetrol').value='';
+  document.getElementById('quickParts').value='';
+  render();
+}
+
+// ============ Расчёт ============
+function calc(s){
+  const rev = s.revenue||0, tips = s.orders.reduce((t,o)=>t+(o.tip||0),0);
+  const afterFuel = rev - (s.gas||0) - (s.petrol||0);
+  const afterParts = afterFuel - (s.parts||0);
+  const me = afterParts * (1 - (s.employerPct||50)/100);
+  const emp = afterParts * ((s.employerPct||50)/100) + (s.parts||0);
+  return { rev, tips, afterFuel, afterParts, me, emp };
+}
+
+// ============ Отрисовка ============
+function render(){
+  data = loadAll();
+  const a = data.active;
+  setDateTitle();
+
+  document.getElementById('view_off').style.display = a ? 'none' : 'block';
+  document.getElementById('view_on').style.display  = a ? 'block' : 'none';
+
+  // настройки в поля
+  const sett = loadSettings();
+  document.getElementById('carName').value = sett.car || 'Поло';
+  document.getElementById('employerPct').value = sett.employerPct || 50;
+
+  if(a){
+    // таймер смены
+    const elapsed = Math.max(0, Math.floor((Date.now() - a.start)/1000));
+    const tick = ()=>{
+      const e = Math.max(0, Math.floor((Date.now() - a.start)/1000));
+      document.getElementById('shiftTimer').textContent = mmss(e);
+    };
+    if(window._tick) clearInterval(window._tick);
+    window._tick = setInterval(tick, 1000); tick();
+
+    // текущий заказ
+    const co = a.orders.find(x=>x.id===a.currentOrderId);
+    const box = document.getElementById('currentOrderBox');
+    if(co){
+      const t = Math.max(0, Math.floor((Date.now() - co.takenAt)/1000));
+      box.innerHTML = `<b>${co.from} → ${co.to}</b><br><span class="tag on">идёт ${mmss(t)}</span>`;
+    } else {
+      box.textContent = 'Нет активного заказа';
+    }
+
+    // список заказов
+    const list = a.orders.slice().reverse();
+    document.getElementById('ordersList').innerHTML = list.length===0
+      ? '<div class="hint center">Заказов пока нет — возьми первый.</div>'
+      : list.map(o=>{
+          const t = o.finishedAt!==null ? o.elapsed : Math.max(0,Math.floor((Date.now()-o.takenAt)/1000));
+          return `<div class="order">
+            <div class="head"><span>${o.from} → ${o.to}</span>
+              <span class="tag ${o.finishedAt===null?'on':''}">${o.finishedAt===null?'идёт':'готов'}</span></div>
+            <div class="sub">Оплата <b>${fmt(o.fare)} ₽</b> · чай <b>${fmt(o.tip)} ₽</b> · время ${mmss(t)}</div>
+            ${o.finishedAt===null ? `<button class="btn gray" style="padding:8px 12px;font-size:14px" onclick="finishOrder(${o.id})">Закрыть заказ</button>` : ''}
+          </div>`;
+        }).join('');
+
+    // статистика
+    const c = calc(a);
+    document.getElementById('s_km').textContent = fmt(a.km||0);
+    document.getElementById('s_rev').textContent = fmt(c.rev);
+    document.getElementById('s_tip').textContent = fmt(c.tips);
+    document.getElementById('s_gas').textContent = fmt(a.gas||0);
+    document.getElementById('s_petrol').textContent = fmt(a.petrol||0);
+    document.getElementById('s_parts').textContent = fmt(a.parts||0);
+    document.getElementById('s_afterFuel').textContent = fmt(c.afterFuel);
+    document.getElementById('s_me').textContent = fmt(c.me);
+    document.getElementById('s_emp').textContent = fmt(c.emp);
+    const total = c.afterFuel||1;
+    document.getElementById('barFill').style.width = Math.max(0,Math.min(100,(c.me/total)*100))+'%';
+  }
+
+  // история смен
+  const hist = data.shifts || [];
+  const hbox = document.getElementById('historyBox');
+  if(hist.length===0){
+    hbox.innerHTML = '<div class="card center small">Истории смен пока нет.</div>';
+  } else {
+    hbox.innerHTML = '<div class="label" style="margin-top:18px">История смен</div>' + hist.map(s=>{
+      const c = calc(s);
+      const dur = s.end ? mmss(Math.max(0,Math.floor((s.end-s.start)/1000))) : '—';
+      return `<div class="card">
+        <div class="stat"><span>${s.car} · ${new Date(s.start).toLocaleDateString('ru-RU',{day:'numeric',month:'short'})}</span><b>${dur}</b></div>
+        <div class="stat"><span>Пробег ${fmt(s.km||0)} км · заказов ${s.orders.length}</span><b>${fmt(c.rev)} ₽</b></div>
+        <div class="stat"><span>Топливо ${fmt(s.gas+s.petrol)} ₽ · запчасти ${fmt(s.parts)} ₽</span><b>ост. ${fmt(c.afterFuel)} ₽</b></div>
+        <div class="stat final"><span>Себе ${fmt(c.me)} ₽</span><b>работодателю ${fmt(c.emp)} ₽</b></div>
+      </div>`;
+    }).join('');
+  }
+}
+
+// ============ Вкладки ============
+function showTab(name){
+  ['orders','stats','shift'].forEach(t=>{
+    document.getElementById('panel_'+t).style.display = t===name?'block':'none';
+    document.getElementById('tab_'+t).classList.toggle('on', t===name);
+  });
+}
+
+// ============ Старт ============
+render();
+</script>
+</body>
+</html>
